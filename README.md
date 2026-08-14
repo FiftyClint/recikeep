@@ -44,8 +44,8 @@ handles it.
    | `HOUSEHOLD_PASSCODE` | Whatever you'll both remember. |
    | `AUTH_SECRET` | Generate one: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 
-   Optionally set `HOUSEHOLD_MEMBERS` to a comma-separated list of names for the
-   login picker (defaults to `Clint,Partner`).
+   The login picker shows Clint and Kristen by default. Set `HOUSEHOLD_MEMBERS`
+   to a comma-separated list to change who appears.
 
 3. **Apply the schema**, once, in the Shell:
 

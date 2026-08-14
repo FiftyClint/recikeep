@@ -32,7 +32,9 @@ export function householdMembers(): string[] {
     .split(",")
     .map((name) => name.trim())
     .filter(Boolean);
-  return names.length > 0 ? names : ["Me"];
+  // Falls back to the household itself so the picker is correct out of the box
+  // even if HOUSEHOLD_MEMBERS is never set. The env var still overrides it.
+  return names.length > 0 ? names : ["Clint", "Kristen"];
 }
 
 /**
