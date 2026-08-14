@@ -16,6 +16,7 @@ const emptyIngredient: ExtractedIngredient = {
   note: null,
   rawText: "",
   componentIndex: null,
+  gramsPerUnit: null,
 };
 
 /** Trims to null so blank optional fields don't persist as empty strings. */
@@ -288,7 +289,9 @@ export function RecipeEditor({
         </h2>
         <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
           Leave the amount blank for things like &ldquo;salt to taste&rdquo; — blank
-          amounts are never scaled.
+          amounts are never scaled. &ldquo;g/unit&rdquo; is the weight of one unit
+          (a cup of flour is about 120g); it powers the metric toggle, and blank
+          just means that line stays as written.
         </p>
 
         <ul className="mt-3 space-y-3">
@@ -343,6 +346,26 @@ export function RecipeEditor({
                   placeholder="finely chopped (optional)"
                   aria-label={`Note for ingredient ${index + 1}`}
                   className={fieldClass}
+                />
+                {/* Drives metric conversion for this line. Editable because a
+                    wrong weight is worse than none, and only the cook can tell. */}
+                <input
+                  type="number"
+                  step="any"
+                  min={0}
+                  inputMode="decimal"
+                  value={ingredient.gramsPerUnit ?? ""}
+                  onChange={(event) =>
+                    patchIngredient(index, {
+                      gramsPerUnit: event.target.value
+                        ? Number(event.target.value)
+                        : null,
+                    })
+                  }
+                  placeholder="g/unit"
+                  title="Grams in one unit of this ingredient — used for metric conversion"
+                  aria-label={`Grams per unit for ingredient ${index + 1}`}
+                  className={`${fieldClass} max-w-24`}
                 />
                 <SectionPicker
                   sections={value.components}

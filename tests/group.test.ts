@@ -9,6 +9,7 @@ const ing = (item: string, componentIndex: number | null): ExtractedIngredient =
   note: null,
   rawText: item,
   componentIndex,
+  gramsPerUnit: null,
 });
 
 const step = (text: string, componentIndex: number | null): ExtractedStep => ({

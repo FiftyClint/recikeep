@@ -99,6 +99,7 @@ async function insertContents(
         componentId: componentIdFor(ingredient.componentIndex),
         quantity: toNumeric(ingredient.quantity),
         unit: ingredient.unit,
+        gramsPerUnit: toNumeric(ingredient.gramsPerUnit),
         item: ingredient.item,
         note: ingredient.note,
         rawText: ingredient.rawText || ingredient.item,
@@ -240,6 +241,7 @@ export async function getRecipe(id: string): Promise<RecipeDetail | null> {
     ingredients: ingredientRows.map((row) => ({
       quantity: toNumber(row.quantity),
       unit: row.unit,
+      gramsPerUnit: toNumber(row.gramsPerUnit),
       item: row.item,
       note: row.note,
       rawText: row.rawText,

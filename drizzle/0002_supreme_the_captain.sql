@@ -1,0 +1,1 @@
+ALTER TABLE "ingredients" ADD COLUMN "grams_per_unit" numeric(12, 4);

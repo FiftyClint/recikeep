@@ -14,6 +14,8 @@ Rules:
 - item: the ingredient itself, without the amount or the preparation.
 - note: preparation or state ("finely chopped", "room temperature", "plus more for dusting"). null when there is none.
 - rawText: the ingredient line exactly as written in the image, character for character.
+- gramsPerUnit: the weight in grams of ONE of the unit given, for this specific ingredient — for "2 cups flour" that is the weight of a single cup of flour, about 120. For "1 cup granulated sugar" it is about 200; for "1 cup butter", about 227. For a bare count, it is the weight of one item ("4 eggs" -> about 50). This is what lets the app offer the recipe in grams, which matters most for baking.
+- gramsPerUnit: null unless you are reasonably confident. Use null for vague amounts ("a handful"), for ingredients whose weight varies wildly with size or preparation, and for anything you would be guessing at. A wrong weight ruins a bake, so null is always the safer answer.
 - steps: one array entry per step, in order, each with the step text. Strip leading numbering ("1.", "Step 2:"). Keep the wording as written.
 - baseServings: the number of servings the recipe states ("Serves 4", "Makes 12 cookies" -> 12). null when the image does not say. Do not estimate.
 - sourceNote: where it came from if the image shows it — an account handle, site name, or cookbook title. null otherwise.

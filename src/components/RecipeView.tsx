@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { ServingsStepper } from "@/components/ServingsStepper";
+import { UnitToggle } from "@/components/UnitToggle";
 import { groupIntoSections, type RecipeSection } from "@/lib/group";
+import { hasConvertibleAmounts, inSystem, type UnitSystem } from "@/lib/convert";
 import { formatIngredient, scaleFactor } from "@/lib/scale";
 import type { ExtractedIngredient, ExtractedStep } from "@/lib/recipe-schema";
 import type { RecipeDetail } from "@/lib/recipes";
@@ -11,31 +13,44 @@ function IngredientList({
   items,
   factor,
   showNotScaled,
+  system,
 }: {
   items: ExtractedIngredient[];
   factor: number;
   showNotScaled: boolean;
+  system: UnitSystem;
 }) {
   return (
     <ul className="mt-3 space-y-2">
-      {items.map((ingredient, index) => (
-        <li
-          key={index}
-          className="flex gap-3 border-b border-[var(--color-line)] pb-2 last:border-0"
-        >
-          <span aria-hidden className="text-[var(--color-ink-muted)]">
-            •
-          </span>
-          <span>
-            {formatIngredient(ingredient, factor)}
-            {showNotScaled && ingredient.quantity === null && (
-              <span className="ml-2 text-xs text-[var(--color-ink-muted)]">
-                (not scaled)
-              </span>
-            )}
-          </span>
-        </li>
-      ))}
+      {items.map((ingredient, index) => {
+        const shown = inSystem(ingredient, system);
+        const converted = shown !== ingredient;
+        return (
+          <li
+            key={index}
+            className="flex gap-3 border-b border-[var(--color-line)] pb-2 last:border-0"
+          >
+            <span aria-hidden className="text-[var(--color-ink-muted)]">
+              •
+            </span>
+            <span>
+              {formatIngredient(shown, factor)}
+              {/* Keep the source amount in view: a converted number you can't
+                  check against the original is one you have to trust blindly. */}
+              {converted && (
+                <span className="ml-2 text-xs text-[var(--color-ink-muted)]">
+                  ({formatIngredient({ ...ingredient, item: "", note: null }, factor).trim()})
+                </span>
+              )}
+              {showNotScaled && ingredient.quantity === null && (
+                <span className="ml-2 text-xs text-[var(--color-ink-muted)]">
+                  (not scaled)
+                </span>
+              )}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -79,8 +94,16 @@ function SectionHeading({ name }: { name: string | null }) {
 
 export function RecipeView({ recipe }: { recipe: RecipeDetail }) {
   const [servings, setServings] = useState(recipe.baseServings ?? 0);
+  const [system, setSystem] = useState<UnitSystem>("original");
   const factor = scaleFactor(recipe.baseServings, servings);
   const scaled = Math.abs(factor - 1) > 1e-9;
+
+  // A toggle that would change nothing is worse than no toggle, so only offer
+  // it when at least one ingredient actually converts.
+  const convertible = useMemo(
+    () => hasConvertibleAmounts(recipe.ingredients),
+    [recipe.ingredients],
+  );
 
   const { layout, sections, hasSections } = useMemo(
     () => groupIntoSections(recipe),
@@ -125,6 +148,8 @@ export function RecipeView({ recipe }: { recipe: RecipeDetail }) {
         />
       )}
 
+      {convertible && <UnitToggle system={system} onChange={setSystem} />}
+
       {recipe.baseServings ? (
         <ServingsStepper
           baseServings={recipe.baseServings}
@@ -157,6 +182,7 @@ export function RecipeView({ recipe }: { recipe: RecipeDetail }) {
                   items={section.ingredients}
                   factor={factor}
                   showNotScaled={scaled}
+                  system={system}
                 />
               )}
               {section.steps.length > 0 && (
@@ -186,6 +212,7 @@ export function RecipeView({ recipe }: { recipe: RecipeDetail }) {
                       items={section.ingredients}
                       factor={factor}
                       showNotScaled={scaled}
+                      system={system}
                     />
                   </div>
                 ))
@@ -194,6 +221,7 @@ export function RecipeView({ recipe }: { recipe: RecipeDetail }) {
                 items={sections[0]?.ingredients ?? []}
                 factor={factor}
                 showNotScaled={scaled}
+                system={system}
               />
             )}
             {recipe.ingredients.length === 0 && (

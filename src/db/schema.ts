@@ -96,6 +96,15 @@ export const ingredients = pgTable(
      */
     quantity: numeric("quantity", { precision: 12, scale: 4 }),
     unit: text("unit"),
+    /**
+     * Weight in grams of ONE unit of this ingredient — 120 for a cup of flour,
+     * 200 for a cup of sugar. Null when unknown, which is every row saved
+     * before unit conversion existed.
+     *
+     * Per-unit rather than a total for the stated amount, so editing the
+     * quantity in the editor can't silently invalidate it.
+     */
+    gramsPerUnit: numeric("grams_per_unit", { precision: 12, scale: 4 }),
     item: text("item").notNull(),
     note: text("note"),
     /** The line exactly as it appeared in the screenshot. Never overwritten. */

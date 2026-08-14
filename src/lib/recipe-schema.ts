@@ -36,6 +36,12 @@ export const IngredientSchema = z.object({
   /** The line verbatim, so a bad parse stays recoverable. */
   rawText: z.string(),
   componentIndex,
+  /**
+   * Weight in grams of ONE unit of this ingredient — 120 for a cup of flour.
+   * Null whenever it isn't reasonably known, which turns metric conversion off
+   * for that line rather than inventing a number.
+   */
+  gramsPerUnit: z.number().positive().nullable(),
 });
 
 export const StepSchema = z.object({
@@ -73,6 +79,7 @@ export const SaveRecipeSchema = ExtractedRecipeSchema.extend({
       unit: z.string().trim().max(50).nullable(),
       note: z.string().trim().max(300).nullable(),
       rawText: z.string().trim().max(500),
+      gramsPerUnit: z.number().positive().max(100_000).nullable(),
     }),
   ),
   steps: z.array(StepSchema.extend({ text: z.string().trim().min(1).max(4000) })),
