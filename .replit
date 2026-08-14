@@ -1,0 +1,18 @@
+run = "npm run dev"
+entrypoint = "src/app/page.tsx"
+modules = ["nodejs-22"]
+
+[nix]
+channel = "stable-24_05"
+
+[env]
+NEXT_TELEMETRY_DISABLED = "1"
+
+[[ports]]
+localPort = 3000
+externalPort = 80
+
+[deployment]
+deploymentTarget = "autoscale"
+build = ["sh", "-c", "npm ci && npm run db:migrate && npm run build"]
+run = ["sh", "-c", "npm run start"]

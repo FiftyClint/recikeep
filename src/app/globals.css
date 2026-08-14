@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/*
+ * The palette lives in plain custom properties rather than Tailwind's @theme:
+ * @theme blocks are hoisted out of media queries at build time, so a dark
+ * palette declared inside one ends up applying unconditionally.
+ *
+ * Light is the base; dark only redefines the same names.
+ */
+:root {
+  --color-paper: #fdfaf5;
+  --color-paper-raised: #ffffff;
+  --color-ink: #2a2320;
+  --color-ink-muted: #6f635c;
+  --color-line: #e7ded2;
+  --color-accent: #b4511f;
+  --color-accent-soft: #f6e6dc;
+
+  --font-display: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #191512;
+    --color-paper-raised: #221d19;
+    --color-ink: #f2ece4;
+    --color-ink-muted: #a8998e;
+    --color-line: #362e28;
+    --color-accent: #e8834f;
+    --color-accent-soft: #35241b;
+  }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  /* Respect the iOS home-screen safe area once installed as a PWA. */
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* iOS zooms the page when a focused input's font-size is under 16px. */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
