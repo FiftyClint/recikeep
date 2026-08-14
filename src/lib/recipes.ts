@@ -1,6 +1,12 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { ingredients, recipeImages, recipes, steps } from "@/db/schema";
+import {
+  ingredients,
+  recipeComponents,
+  recipeImages,
+  recipes,
+  steps,
+} from "@/db/schema";
 import type { ExtractedRecipe, SaveRecipeInput } from "@/lib/recipe-schema";
 import { decodeDataUrl } from "@/lib/image";
 
@@ -22,6 +28,8 @@ export interface RecipeSummary {
   createdAt: Date;
   /** Flattened for the library's client-side search. */
   ingredientNames: string[];
+  /** How many named parts the recipe has; 0 for a flat recipe. */
+  sectionCount: number;
 }
 
 /** numeric columns come back as strings from the driver. */
@@ -44,6 +52,72 @@ async function insertImage(dataUrl: string | null | undefined) {
   return row.id;
 }
 
+/**
+ * The wire format addresses components by index; the database addresses them by
+ * id. That translation lives here and nowhere else — nothing outside this file
+ * deals in component ids.
+ */
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function insertComponents(
+  tx: Tx,
+  recipeId: string,
+  input: SaveRecipeInput,
+): Promise<(string | null)[]> {
+  if (input.components.length === 0) return [];
+
+  const rows = await tx
+    .insert(recipeComponents)
+    .values(
+      input.components.map((component, index) => ({
+        recipeId,
+        position: index,
+        name: component.name,
+      })),
+    )
+    .returning({ id: recipeComponents.id });
+
+  return rows.map((row) => row.id);
+}
+
+async function insertContents(
+  tx: Tx,
+  recipeId: string,
+  input: SaveRecipeInput,
+  componentIds: (string | null)[],
+) {
+  // SaveRecipeSchema has already clamped out-of-range indexes to null, so this
+  // lookup can only miss if that guard is removed.
+  const componentIdFor = (index: number | null) =>
+    index === null ? null : (componentIds[index] ?? null);
+
+  if (input.ingredients.length > 0) {
+    await tx.insert(ingredients).values(
+      input.ingredients.map((ingredient, index) => ({
+        recipeId,
+        position: index,
+        componentId: componentIdFor(ingredient.componentIndex),
+        quantity: toNumeric(ingredient.quantity),
+        unit: ingredient.unit,
+        item: ingredient.item,
+        note: ingredient.note,
+        rawText: ingredient.rawText || ingredient.item,
+      })),
+    );
+  }
+
+  if (input.steps.length > 0) {
+    await tx.insert(steps).values(
+      input.steps.map((step, index) => ({
+        recipeId,
+        position: index,
+        componentId: componentIdFor(step.componentIndex),
+        text: step.text,
+      })),
+    );
+  }
+}
+
 export async function createRecipe(
   input: SaveRecipeInput,
   createdBy: string,
@@ -63,29 +137,8 @@ export async function createRecipe(
       })
       .returning({ id: recipes.id });
 
-    if (input.ingredients.length > 0) {
-      await tx.insert(ingredients).values(
-        input.ingredients.map((ingredient, index) => ({
-          recipeId: recipe.id,
-          position: index,
-          quantity: toNumeric(ingredient.quantity),
-          unit: ingredient.unit,
-          item: ingredient.item,
-          note: ingredient.note,
-          rawText: ingredient.rawText || ingredient.item,
-        })),
-      );
-    }
-
-    if (input.steps.length > 0) {
-      await tx.insert(steps).values(
-        input.steps.map((text, index) => ({
-          recipeId: recipe.id,
-          position: index,
-          text,
-        })),
-      );
-    }
+    const componentIds = await insertComponents(tx, recipe.id, input);
+    await insertContents(tx, recipe.id, input, componentIds);
 
     return recipe.id;
   });
@@ -94,9 +147,11 @@ export async function createRecipe(
 /**
  * Replaces the recipe wholesale.
  *
- * Diffing individual ingredient rows would buy nothing here — the editor sends
- * the full list every time, and at household scale a delete-and-reinsert inside
- * a transaction is both simpler and harder to get wrong.
+ * Diffing individual rows would buy nothing here — the editor sends the full
+ * recipe every time, and at household scale a delete-and-reinsert inside a
+ * transaction is both simpler and harder to get wrong. Components are deleted
+ * last so the `set null` on ingredients/steps never fires against rows that
+ * are about to be replaced anyway.
  */
 export async function updateRecipe(
   id: string,
@@ -126,26 +181,10 @@ export async function updateRecipe(
 
     await tx.delete(ingredients).where(eq(ingredients.recipeId, id));
     await tx.delete(steps).where(eq(steps.recipeId, id));
+    await tx.delete(recipeComponents).where(eq(recipeComponents.recipeId, id));
 
-    if (input.ingredients.length > 0) {
-      await tx.insert(ingredients).values(
-        input.ingredients.map((ingredient, index) => ({
-          recipeId: id,
-          position: index,
-          quantity: toNumeric(ingredient.quantity),
-          unit: ingredient.unit,
-          item: ingredient.item,
-          note: ingredient.note,
-          rawText: ingredient.rawText || ingredient.item,
-        })),
-      );
-    }
-
-    if (input.steps.length > 0) {
-      await tx.insert(steps).values(
-        input.steps.map((text, index) => ({ recipeId: id, position: index, text })),
-      );
-    }
+    const componentIds = await insertComponents(tx, id, input);
+    await insertContents(tx, id, input, componentIds);
 
     return true;
   });
@@ -163,7 +202,12 @@ export async function getRecipe(id: string): Promise<RecipeDetail | null> {
   const [recipe] = await db.select().from(recipes).where(eq(recipes.id, id));
   if (!recipe) return null;
 
-  const [ingredientRows, stepRows] = await Promise.all([
+  const [componentRows, ingredientRows, stepRows] = await Promise.all([
+    db
+      .select()
+      .from(recipeComponents)
+      .where(eq(recipeComponents.recipeId, id))
+      .orderBy(asc(recipeComponents.position)),
     db
       .select()
       .from(ingredients)
@@ -176,6 +220,12 @@ export async function getRecipe(id: string): Promise<RecipeDetail | null> {
       .orderBy(asc(steps.position)),
   ]);
 
+  // Back to indexes for the wire format. Rows saved before components existed
+  // have a null componentId and come through as null — i.e. ungrouped.
+  const indexOf = new Map(componentRows.map((row, index) => [row.id, index]));
+  const toIndex = (componentId: string | null): number | null =>
+    componentId === null ? null : (indexOf.get(componentId) ?? null);
+
   return {
     id: recipe.id,
     title: recipe.title,
@@ -186,14 +236,19 @@ export async function getRecipe(id: string): Promise<RecipeDetail | null> {
     createdBy: recipe.createdBy,
     createdAt: recipe.createdAt,
     updatedAt: recipe.updatedAt,
+    components: componentRows.map((row) => ({ name: row.name })),
     ingredients: ingredientRows.map((row) => ({
       quantity: toNumber(row.quantity),
       unit: row.unit,
       item: row.item,
       note: row.note,
       rawText: row.rawText,
+      componentIndex: toIndex(row.componentId),
     })),
-    steps: stepRows.map((row) => row.text),
+    steps: stepRows.map((row) => ({
+      text: row.text,
+      componentIndex: toIndex(row.componentId),
+    })),
   };
 }
 
@@ -204,20 +259,27 @@ export async function listRecipes(): Promise<RecipeSummary[]> {
     .orderBy(desc(recipes.createdAt));
   if (recipeRows.length === 0) return [];
 
-  // One query for every ingredient, grouped in memory. At household scale this
-  // is far cheaper than N queries, and the whole table is tiny.
-  const ingredientRows = await db
-    .select({
-      recipeId: ingredients.recipeId,
-      item: ingredients.item,
-    })
-    .from(ingredients);
+  // One query each for ingredients and components, grouped in memory. At
+  // household scale this is far cheaper than N queries per recipe.
+  const [ingredientRows, componentRows] = await Promise.all([
+    db
+      .select({ recipeId: ingredients.recipeId, item: ingredients.item })
+      .from(ingredients),
+    db
+      .select({ recipeId: recipeComponents.recipeId })
+      .from(recipeComponents),
+  ]);
 
-  const byRecipe = new Map<string, string[]>();
+  const itemsByRecipe = new Map<string, string[]>();
   for (const row of ingredientRows) {
-    const list = byRecipe.get(row.recipeId);
+    const list = itemsByRecipe.get(row.recipeId);
     if (list) list.push(row.item);
-    else byRecipe.set(row.recipeId, [row.item]);
+    else itemsByRecipe.set(row.recipeId, [row.item]);
+  }
+
+  const sectionsByRecipe = new Map<string, number>();
+  for (const row of componentRows) {
+    sectionsByRecipe.set(row.recipeId, (sectionsByRecipe.get(row.recipeId) ?? 0) + 1);
   }
 
   return recipeRows.map((recipe) => ({
@@ -228,7 +290,8 @@ export async function listRecipes(): Promise<RecipeSummary[]> {
     imageId: recipe.imageId,
     createdBy: recipe.createdBy,
     createdAt: recipe.createdAt,
-    ingredientNames: byRecipe.get(recipe.id) ?? [],
+    ingredientNames: itemsByRecipe.get(recipe.id) ?? [],
+    sectionCount: sectionsByRecipe.get(recipe.id) ?? 0,
   }));
 }
 

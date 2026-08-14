@@ -92,6 +92,9 @@ export function RecipeLibrary({ recipes }: { recipes: RecipeSummary[] }) {
                   </h2>
                   <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
                     {recipe.baseServings ? `Serves ${recipe.baseServings} · ` : ""}
+                    {recipe.sectionCount > 1
+                      ? `${recipe.sectionCount} sections · `
+                      : ""}
                     {recipe.ingredientNames.length} ingredients · {recipe.createdBy}
                   </p>
                 </div>

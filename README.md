@@ -16,6 +16,7 @@ signup.
 |---|---|
 | `src/lib/extract.ts` | Sends the screenshot to Claude and gets back a validated recipe. Uses structured outputs, so the response either matches the schema or fails loudly — there's no half-parsed middle state. |
 | `src/lib/scale.ts` | The scaling and fraction maths. Pure functions, exhaustively unit tested. |
+| `src/lib/group.ts` | Groups ingredients and steps into a recipe's named sections, and picks the layout. Also pure, also tested. |
 | `src/lib/recipe-schema.ts` | One zod schema shared by Claude's output format and the API request validation, so the two can't drift. |
 | `src/db/schema.ts` | Postgres tables. Ingredient quantities are nullable on purpose — that's what makes "to taste" survive scaling. |
 
@@ -24,6 +25,10 @@ Two design decisions worth knowing about:
 **Extraction lands in an editable preview, not straight in the database.** Claude
 occasionally misreads a stylised "½" or misses a line. Reviewing before saving
 turns that from a silent wrong number into a two-second fix.
+
+**A recipe's sections mirror the source.** Recipes built from parts — "For the meatballs / For the sauce" — keep that structure. If the original split its method by part, each section renders self-contained: heading, its ingredients, then its steps, with step numbers running continuously across the whole recipe. If the original grouped ingredients but wrote one continuous method (the common blog shape), that's what you get instead. The layout is derived from the recipe rather than configured, so the app never restructures something you already know the shape of.
+
+Extraction is told emphatically *not* to invent sections, because that's the predictable failure: a model asked to find structure will find structure that isn't there, and a weeknight pasta split into "Pasta / Sauce / Assembly" is worse than no sections at all. Ingredients and steps that belong to no section are stored with a null reference and render exactly as a flat recipe does.
 
 **Step text is never rewritten when scaling.** Rewriting "bake for 30 minutes" or
 "pour in the 2 cups of milk" correctly is a genuinely hard problem — times don't

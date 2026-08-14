@@ -14,10 +14,20 @@ Rules:
 - item: the ingredient itself, without the amount or the preparation.
 - note: preparation or state ("finely chopped", "room temperature", "plus more for dusting"). null when there is none.
 - rawText: the ingredient line exactly as written in the image, character for character.
-- steps: one array entry per step, in order. Strip leading numbering ("1.", "Step 2:"). Keep the wording as written.
+- steps: one array entry per step, in order, each with the step text. Strip leading numbering ("1.", "Step 2:"). Keep the wording as written.
 - baseServings: the number of servings the recipe states ("Serves 4", "Makes 12 cookies" -> 12). null when the image does not say. Do not estimate.
 - sourceNote: where it came from if the image shows it — an account handle, site name, or cookbook title. null otherwise.
 - description: a one-line description only if the image contains one. null otherwise.
+
+Sections (the "components" array):
+
+Some recipes are built from named parts, marked by headings in the image like "For the sauce", "For the meatballs", "Filling:", "Topping", "Marinade", "To serve", "To assemble". When the image shows headings like that, list each one in "components" in the order it appears, and point each ingredient and step at it with "componentIndex" (0 for the first component, 1 for the second, and so on).
+
+- Name the component after the heading with any leading "For the" removed: "For the sauce" -> "Sauce", "For the meatballs" -> "Meatballs". Keep "To serve" and "To assemble" as they are.
+- componentIndex: null for any ingredient or step that sits outside every heading — a step like "Spoon the sauce over the meatballs and serve" that ties the parts together, or an ingredient listed before the first heading.
+- Only assign steps to a component when the method itself is split up under those headings. If the recipe groups its ingredients under headings but then gives one continuous list of steps, put every step at componentIndex null. Do not guess which part of the method each step belongs to.
+
+ONLY create components when the image actually shows those headings. Most recipes have none. If the ingredients are one plain list with no headings above them, return "components": [] and set componentIndex to null on every ingredient and step. Do not divide an ordinary recipe into parts because it seems tidier — a simple recipe split into invented sections is worse than one with no sections at all.
 
 If the image is not a recipe at all, return an empty ingredients array and empty steps array, with the title describing what the image actually shows.`;
 

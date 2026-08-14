@@ -91,12 +91,14 @@ const FRACTION_GLYPHS: ReadonlyArray<readonly [number, number, string]> = [
 ];
 
 /**
- * Plural unit forms worth collapsing when the amount scales down to exactly 1,
- * so a halved recipe reads "1 cup flour" rather than "1 cups flour".
+ * Singular/plural pairs for units, used to make the unit agree with the scaled
+ * amount: a halved recipe reads "1 cup flour" rather than "1 cups flour", and a
+ * doubled one reads "2 cups" rather than "2 cup".
  *
- * Deliberately a fixed list rather than a general de-pluralising rule: English
- * is irregular enough that guessing would produce worse output than leaving the
- * source's own wording alone.
+ * Deliberately a fixed list rather than a general rule: English plurals are
+ * irregular enough that guessing would produce worse output than leaving the
+ * source's own wording alone. Abbreviations ("tsp", "g") are absent on purpose
+ * — they don't inflect.
  */
 const SINGULAR_FORMS: Readonly<Record<string, string>> = {
   cups: "cup",
@@ -239,20 +241,44 @@ export function formatQuantity(
   return formatFraction(snapped) ?? formatDecimal(snapped);
 }
 
+/** The same pairs the other way round, built once. */
+const PLURAL_FORMS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(SINGULAR_FORMS).map(([plural, singular]) => [singular, plural]),
+);
+
+/** Copies the source's capitalisation onto a replacement word. */
+const matchCase = (original: string, replacement: string): string =>
+  original[0] === original[0].toUpperCase()
+    ? replacement[0].toUpperCase() + replacement.slice(1)
+    : replacement;
+
 /**
- * Collapses a plural unit to its singular when the scaled amount is exactly 1.
- * Preserves the source's capitalisation and leaves unrecognised units alone.
+ * Makes a unit agree with the amount in front of it.
+ *
+ * Scaling moves amounts across the singular/plural boundary in both directions
+ * — halving "2 cups" gives one cup, doubling "1 cup" gives two — so this has to
+ * work both ways or the output is wrong half the time. Unrecognised units and
+ * abbreviations pass through untouched.
  */
-export function singularizeUnit(unit: string | null, value: number | null): string {
+export function agreeUnit(unit: string | null, value: number | null): string {
   const original = (unit ?? "").trim();
-  if (!original || value === null || Math.abs(value - 1) > 1e-9) return original;
+  if (!original || value === null) return original;
 
-  const singular = SINGULAR_FORMS[original.toLowerCase()];
-  if (!singular) return original;
+  const lower = original.toLowerCase();
 
-  return original[0] === original[0].toUpperCase()
-    ? singular[0].toUpperCase() + singular.slice(1)
-    : singular;
+  if (Math.abs(value - 1) < 1e-9) {
+    const singular = SINGULAR_FORMS[lower];
+    return singular ? matchCase(original, singular) : original;
+  }
+
+  if (value > 1) {
+    const plural = PLURAL_FORMS[lower];
+    return plural ? matchCase(original, plural) : original;
+  }
+
+  // Below one, the plural is correct ("½ cups" is wrong, but so is treating
+  // 0.5 as singular-triggering) — leave the source's wording alone.
+  return original;
 }
 
 export interface ScalableIngredient {
@@ -273,10 +299,16 @@ export function formatIngredient(
 ): string {
   const scaled = scaleQuantity(ingredient.quantity, factor);
   const amount = formatQuantity(scaled, ingredient.unit);
-  // Reads the displayed amount, not the raw value: 0.98 renders as "1", so the
-  // unit should follow what the cook actually sees.
+  /*
+   * Agreement follows the displayed amount where it's a plain number, so 0.98
+   * rendering as "1" also gives "1 cup". Fraction glyphs ("1½") don't parse, so
+   * fall back to the underlying value — 1.5 still needs to read "1½ cups".
+   */
+  const displayed = Number(amount);
   const unit =
-    scaled === null ? "" : singularizeUnit(ingredient.unit, Number(amount) || null);
+    scaled === null
+      ? ""
+      : agreeUnit(ingredient.unit, Number.isFinite(displayed) ? displayed : scaled);
 
   const head = [amount, unit].filter(Boolean).join(" ");
   const body = [head, ingredient.item.trim()].filter(Boolean).join(" ");

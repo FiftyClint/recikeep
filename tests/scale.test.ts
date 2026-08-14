@@ -132,7 +132,8 @@ describe("formatIngredient", () => {
 
   it("handles an ingredient with no note", () => {
     const milk = { quantity: 1, unit: "cup", item: "whole milk", note: null };
-    expect(formatIngredient(milk, 3)).toBe("3 cup whole milk");
+    // The unit follows the scaled amount: one cup tripled is three cups.
+    expect(formatIngredient(milk, 3)).toBe("3 cups whole milk");
   });
 
   it("scales a realistic 4-serving recipe to 6 without producing ugly numbers", () => {
@@ -148,7 +149,7 @@ describe("formatIngredient", () => {
   });
 });
 
-describe("unit singularisation", () => {
+describe("unit agreement", () => {
   it("collapses a plural unit when the scaled amount lands on exactly 1", () => {
     const flour = { quantity: 2, unit: "cups", item: "flour", note: null };
     expect(formatIngredient(flour, 0.5)).toBe("1 cup flour");
@@ -180,5 +181,45 @@ describe("unit singularisation", () => {
   it("does not touch unquantified lines", () => {
     const salt = { quantity: null, unit: null, item: "salt", note: "to taste" };
     expect(formatIngredient(salt, 0.5)).toBe("salt, to taste");
+  });
+});
+
+describe("unit pluralisation", () => {
+  it("pluralises when the scaled amount goes above one", () => {
+    const crumbs = { quantity: 1, unit: "cup", item: "breadcrumbs", note: null };
+    expect(formatIngredient(crumbs, 2)).toBe("2 cups breadcrumbs");
+    expect(formatIngredient(crumbs, 3)).toBe("3 cups breadcrumbs");
+  });
+
+  it("pluralises a fractional amount above one", () => {
+    // "1½" is not a parseable number, so agreement falls back to the value.
+    const crumbs = { quantity: 1, unit: "cup", item: "breadcrumbs", note: null };
+    expect(formatIngredient(crumbs, 1.5)).toBe("1½ cups breadcrumbs");
+  });
+
+  it("pluralises discrete units", () => {
+    const garlic = { quantity: 1, unit: "clove", item: "garlic", note: null };
+    expect(formatIngredient(garlic, 3)).toBe("3 cloves garlic");
+  });
+
+  it("leaves abbreviations alone in both directions", () => {
+    const salt = { quantity: 1, unit: "tsp", item: "salt", note: null };
+    expect(formatIngredient(salt, 2)).toBe("2 tsp salt");
+    expect(formatIngredient(salt, 0.5)).toBe("½ tsp salt");
+    const yeast = { quantity: 7, unit: "g", item: "yeast", note: null };
+    expect(formatIngredient(yeast, 2)).toBe("14 g yeast");
+  });
+
+  it("round-trips: doubling then halving returns the original wording", () => {
+    const flour = { quantity: 2, unit: "cups", item: "flour", note: null };
+    expect(formatIngredient(flour, 1)).toBe("2 cups flour");
+    expect(formatIngredient(flour, 0.5)).toBe("1 cup flour");
+    const single = { quantity: 1, unit: "cup", item: "flour", note: null };
+    expect(formatIngredient(single, 2)).toBe("2 cups flour");
+  });
+
+  it("preserves capitalisation when pluralising", () => {
+    const flour = { quantity: 1, unit: "Cup", item: "flour", note: null };
+    expect(formatIngredient(flour, 2)).toBe("2 Cups flour");
   });
 });

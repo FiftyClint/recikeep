@@ -13,6 +13,7 @@ export function EditRecipeForm({ recipe }: { recipe: RecipeDetail }) {
     description: recipe.description,
     sourceNote: recipe.sourceNote,
     baseServings: recipe.baseServings,
+    components: recipe.components,
     ingredients: recipe.ingredients,
     steps: recipe.steps,
   });
